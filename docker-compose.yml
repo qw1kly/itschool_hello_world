@@ -1,0 +1,46 @@
+version: '3.8'
+
+services:
+  db:
+    image: mysql:8.0
+    container_name: hero_mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-rootpass}
+      MYSQL_DATABASE: ${DB_NAME:-hero_db}
+      MYSQL_USER: ${DB_USER:-hero_user}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-hero_pass}
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./config/database/init.sql:/docker-entrypoint-initdb.d/init.sql
+    ports:
+      - "3306:3306"
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u${DB_USER:-hero_user}", "-p${DB_PASSWORD:-hero_pass}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  app:
+    build: .
+    container_name: hero_app
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_NAME: ${DB_NAME:-hero_db}
+      DB_USER: ${DB_USER:-hero_user}
+      DB_PASSWORD: ${DB_PASSWORD:-hero_pass}
+      DB_ECHO_LOG: ${DB_ECHO_LOG:-false}
+    volumes:
+      - .:/app
+    ports:
+      - "8000:8000"
+    command: >
+      sh -c "sleep 5 &&
+             python -m migrations &&
+             uvicorn main:app --host 0.0.0.0 --port 8000 --reload"
+
+volumes:
+  mysql_data:
